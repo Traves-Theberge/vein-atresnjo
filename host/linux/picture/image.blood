@@ -127,6 +127,10 @@ pub fn site_changed(site: str) needs { host.linux.All, std.Unsafe } {
         redraw(slot)
     }
 }
+/// A point has more pixels now, or fewer: each picture is asked for as it needs it.
+pub fn denser() needs { host.linux.All, std.Unsafe } {
+    for k in 0..ROWS.len() { if !at(k.to_u32()).empty() { host.linux.draw.frames.next(host.linux.draw.frames.PICTURES, k.to_u32()) } }
+}
 fn of_site(s: host.win.picture.load.Source, site: str) -> bool { s.kind == 1 && host.linux.picture.web.site_of(s.text) == site }
 
 /// Tells the app that the picture came (1), with its size, or will not (2), and why.

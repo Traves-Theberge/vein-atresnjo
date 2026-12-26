@@ -24,10 +24,22 @@ pub fn open(main_loop: Option<gtk.Obj>) needs { host.linux.All, std.Unsafe } {
     gtk.Gtk.gtk_window_set_title(w, gtk.z(host.linux.about.value("name")))
     MAIN.set(Main { window: gtk.keep(w), root: gtk.keep(r), quit: gtk.raw(main_loop), w: 0, h: 0, telling: false })
     let _ = gtk.connect(w, "close-request", gtk.Fn.i_uu({ _w, _data => closing() }), 0)
+    let _ = gtk.connect(w, "realize", gtk.Fn.v_uu({ w, _data => scaled(gtk.at(w)) }), 0)
     follow(r)
     // GTK takes a title bar only before the window shows: the toolbar's header bar (host/linux/native/toolbar.blood).
     host.linux.native.toolbar_window(w)
     gtk.Gtk.gtk_window_present(w)
+}
+
+/// The window has its surface: how many pixels a point has there, now and as it goes to another screen.
+fn scaled(w: Option<gtk.Obj>) needs { host.linux.All, std.Unsafe } {
+    let _ = gtk.connect(gtk.Gtk.gtk_native_get_surface(w), "notify::scale", gtk.Fn.v_uuu({ _s, _spec, _data => denser() }), 0)
+    denser()
+}
+fn denser() needs { host.linux.All, std.Unsafe } {
+    if !host.linux.env.set_density(scale()) { return }
+    host.linux.picture.image.denser()
+    host.linux.node.recolor()
 }
 
 /// `VEIN_SIZE=WxH` for a check that wants another, else what the app says in its `conf`, else 1100 by 760.
