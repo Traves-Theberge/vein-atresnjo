@@ -211,7 +211,9 @@ fn begin(at: u64) needs { host.linux.All, std.Unsafe } {
     let o = send(at)
     if o.ok() { return }
     edit(at, { mut j => j.broke_as = o.status; j.broke = host.linux.system.kit.keep_text(o.words) })
-    host.linux.system.kit.on_main(gtk.Fn.i_u({ at => { over(at, host.linux.system.kit.fine()); 0 } }), at)
+    // As its timer, so that it goes with it.
+    let timer = gtk.GLib.g_idle_add_full(0, gtk.Fn.i_u({ at => { edit(at, { mut j => j.timer = 0 }); over(at, host.linux.system.kit.fine()); 0 } }), at, 0)
+    edit(at, { mut j => j.timer = timer })
 }
 fn send(at: u64) -> host.linux.system.kit.Outcome needs { host.linux.All, std.Unsafe } {
     let j = see(at)
