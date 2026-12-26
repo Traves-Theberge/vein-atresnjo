@@ -162,9 +162,9 @@ fn toolbar_settle(bar: u32) needs { host.linux.All, std.Unsafe } {
     let sign: u64 = 0xcbf29ce484222325
     for s in items {
         let i = ITEMS.at(s.to_u64())
-        // A search field's text is its value, shown in place.
+        // A search field's text is its value, shown in place, as is whether an item can be used.
         let words = if i.kind == I_SEARCH { "" } else { item_word(s, "vein-item-title") }
-        sign = (sign ^ nav_hash("$s|${i.kind}|${i.flags}|$words|${item_word(s, "vein-item-badge")}|${item_word(s, "vein-item-hint")}|${item_word(s, "vein-item-titles")}")).wrapping_mul(0x100000001b3)
+        sign = (sign ^ nav_hash("$s|${i.kind}|${i.flags & ~1}|$words|${item_word(s, "vein-item-badge")}|${item_word(s, "vein-item-hint")}|${item_word(s, "vein-item-titles")}")).wrapping_mul(0x100000001b3)
     }
     if b.labels { sign = sign ^ 1 }
     if sign != b.sign || owner != bar.to_u64() + 1 {

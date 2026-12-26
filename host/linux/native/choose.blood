@@ -35,6 +35,12 @@ fn segments_made(slot: u32, what: u32) -> Option<gtk.Obj> needs { host.linux.All
 }
 /// Its buttons, one for each title, made again when the titles or the way it chooses changed.
 fn segments_fill(slot: u32, v: Option<gtk.Obj>, titles: Vec<str>, momentary: bool) needs { host.linux.All, std.Unsafe } {
+    let all = if momentary { "1" } else { "0" }
+    for words in titles { all.push("\n"); all.push(words) }
+    // Those that are there keep the focus.
+    let sign = nav_hash(all)
+    if gtk.GLib.g_object_get_data(v, gtk.z("vein-titles")) == sign { return }
+    gtk.GLib.g_object_set_data(v, gtk.z("vein-titles"), sign)
     let c = gtk.Gtk.gtk_widget_get_first_child(v)
     while !(c is .None) { let next = gtk.Gtk.gtk_widget_get_next_sibling(c); gtk.Ui.gtk_box_remove(v, c); c = next }
     for words in titles {

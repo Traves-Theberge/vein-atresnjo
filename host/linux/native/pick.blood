@@ -59,7 +59,7 @@ fn date_set(slot: u32, v: Option<gtk.Obj>, r: host.Reader) needs { host.linux.Al
     let shape = (look << 8) | (parts << 1) | (if seconds { 1 } else { 0 }) | 0x10000
     let before = state(slot)
     edit(slot, { mut s => s.value = ms.to_f64(); s.min = min.to_f64(); s.max = max.to_f64(); s.step = std.num.max(minutes, 1).to_f64() })
-    if before.flags != shape || slot == 0 {
+    if before.flags != shape || before.step != std.num.max(minutes, 1).to_f64() || slot == 0 {
         edit(slot, { mut s => s.flags = shape })
         date_build(slot, v, look, parts, seconds)
     }
@@ -87,7 +87,9 @@ fn date_build(slot: u32, v: Option<gtk.Obj>, look: u32, parts: u32, seconds: boo
         for i in 0..units {
             if i > 0 { gtk.Ui.gtk_box_append(row, gtk.Ui.gtk_label_new(gtk.z(":"))) }
             let top: f64 = if i == 0 { if parts == P_TIMER { 99.0 } else { 23.0 } } else { 59.0 }
-            let spin = gtk.Ui.gtk_spin_button_new_with_range(0.0, top, 1.0)
+            // Minutes go in the app's steps, up to the last one of the hour.
+            let step = if i == 1 && parts != P_TIMER && state(slot).step < 60.0 { state(slot).step } else { 1.0 }
+            let spin = gtk.Ui.gtk_spin_button_new_with_range(0.0, std.f64.floor(top / step) * step, step)
             gtk.Ui.gtk_spin_button_set_wrap(spin, if parts == P_TIMER { 0 } else { 1 })
             say(spin, match i { 0 => "Hours", 1 => "Minutes", _ => "Seconds" })
             let _ = gtk.connect(spin, "value-changed", gtk.Fn.v_uu({ _w, data => date_changed(data.to_u32()) }), slot.to_u64())
