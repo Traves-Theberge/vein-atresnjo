@@ -40,7 +40,8 @@ fn fresh(slot: u32, v: Option<gtk.Obj>) needs { host.linux.All, std.Unsafe } {
     forget(slot)
     edit(slot, { mut k => k.widget = gtk.raw(v) })
 }
-fn forget(slot: u32) needs { host.linux.All, std.Unsafe } {
+/// The slot's node went, or has another view.
+pub fn forget(slot: u32) needs { host.linux.All, std.Unsafe } {
     let n = at(slot)
     if n.kinds != 0 { gtk.GLib.g_free(n.kinds) }
     if n.paths != 0 { gtk.GLib.g_strfreev(n.paths) }
@@ -82,7 +83,25 @@ fn typed(phase: u32, r: host.Reader) needs { host.linux.All, std.Unsafe } {
     let _ = host.linux.plug.float(mut a)
     let files = host.linux.plug.flag(mut a)
     let text = host.linux.plug.text(mut a)
-    let _ = host.linux.term.view.put_in(slot, if files { host.win.term.keys.paths(text.split("\n")[..]) } else { text })
+    let _ = host.linux.term.view.put_in(slot, if files { typed_paths(text.split("\n")[..]) } else { text })
+}
+/// Paths as a shell on Linux takes each for one word, whatever is in its name: in single quotes, unless it is plain. One with a control
+/// character is left out, for a terminal would act on that, not type it.
+fn typed_paths(files: [str]) -> str {
+    let all = ""
+    for f in files {
+        let (plain, control) = (true, false)
+        for i in 0..f.len() {
+            let b = f.byte(i)
+            if b < 32 || b == 127 { control = true }
+            let letter = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b >= 128
+            if !letter && b != '/' && b != '.' && b != '_' && b != '-' && b != '+' && b != ',' && b != ':' && b != '@' && b != '%' { plain = false }
+        }
+        if control || f.is_empty() { continue }
+        if !all.is_empty() { all.push(" ") }
+        all.push(if plain { f.clone() } else { "'${f.replace("'", "'\\''")}'" })
+    }
+    all
 }
 
 /// A node that takes what is dropped on it itself, as an editor does: `code`, a `Hooks.call`, hears with the request `ENTER` (0),
