@@ -4,7 +4,12 @@ The Linux host is `host/linux`, beside those for the Mac, iOS, Windows and Andro
 Blood, which calls the C interfaces of GLib, GTK 4, GSK, Pango and Cairo itself: there is no C or C++ in it. This is for whoever
 changes it or adds a part. How to build, run, test and package an app for Linux is in [linux-build.md](linux-build.md).
 
-> **Young.** The core stands; what is not done yet says so once, in the log, as `vein: not on Linux yet: …`, and goes on.
+> **Young.** Every page of the Gallery works, in containers with Ubuntu, GNOME and KDE Plasma. Nobody has tried it yet on a real
+> computer with a graphics card, a touchpad, a camera or a microphone, nor on a real x64 processor.
+
+Not there yet: the code and rich text editors do not show a word while an input method composes it, only once it is done;
+[Vein's own words](translations.md#veins-own-words) are English; and with several windows open, Tab and shortcuts go by the main
+window. What else the host does not know says so once, in the log, as `vein: not on Linux yet: …`, and goes on.
 
 ## The toolkit: GTK 4
 
