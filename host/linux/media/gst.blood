@@ -44,11 +44,15 @@ pub fn put(e: u64, name: str, value: str) needs { host.linux.All, std.Unsafe } {
 /// system's mixer, and on some systems it is that of all the computer. It is the last before the output, after what playbin keeps ready to
 /// play, so it is heard at once. `same`: faster and slower do not change the pitch.
 pub fn player(address: str, same: bool) -> (u64, u64) needs { host.linux.All, std.Unsafe } {
-    // Playbin3 of GStreamer 1.24, that of Ubuntu 24.04, waits for ever at HLS that has subtitles. The older one needs a reader of HLS of its own.
-    let pipe = make(if has("hlsdemux") { "playbin" } else { "playbin3" })
+    // Not the older playbin, though it plays most: with HLS in parts of MP4 it plays all as much later than the time it tells as the stream's
+    // own clock is at its beginning, and when the quality changes, the picture stands until the sound read before that has been played.
+    let pipe = make("playbin3")
     if pipe == 0 { pipe = make("playbin") }
     if pipe == 0 { return (0, 0) }
     let _ = gtk.keep(gtk.at(pipe))
+    let seen = gtk.Rt.calloc(1, 8)
+    gtk.GLib.g_object_set_data_full(gtk.at(pipe), gtk.z("vein-seen"), seen, gtk.Fn.v_u({ m => gtk.Rt.free(m) }))
+    host.linux.media.media.hear(pipe, "deep-element-added", gtk.Fn.v_uuuu({ _pipe, _bin, e, seen => joined(e, seen) }), seen)
     put(pipe, "uri", address)
     let stretch = if same { make("scaletempo") } else { 0 }
     if stretch != 0 { host.linux.media.lib.C.g_object_set(pipe, gtk.z("audio-filter"), stretch, 0) }
@@ -60,6 +64,36 @@ pub fn player(address: str, same: bool) -> (u64, u64) needs { host.linux.All, st
     let loud = host.linux.media.lib.Gst.gst_bin_get_by_name(out, gtk.z("loud"))
     host.linux.media.lib.Gst.gst_object_unref(loud) // its bin keeps it
     (pipe, loud)
+}
+
+/// Playbin3 of GStreamer 1.24, that of Ubuntu 24.04, always takes the subtitles of HLS, and waits for ever at them. Nothing here shows any, so its
+/// reader is given a list without them. `seen` is how much of the word before has been met: it can lie across two buffers. On GStreamer's threads.
+fn joined(e: u64, seen: u64) needs { host.linux.All, std.Unsafe } {
+    if gtk.c_text(gtk.GLib.g_type_name_from_instance(gtk.at(e))) != "GstHLSDemux2" { return }
+    let pad = host.linux.media.lib.Gst.gst_element_get_static_pad(e, gtk.z("sink"))
+    if pad == 0 { return }
+    gtk.put_u32(seen, 0)
+    let _ = host.linux.media.lib.Gst.gst_pad_add_probe(pad, 1 << 4, gtk.Fn.i_uuu({ _pad, info, seen => without(info, seen); 1 }), seen, 0) // GST_PAD_PROBE_TYPE_BUFFER, GST_PAD_PROBE_OK
+    host.linux.media.lib.Gst.gst_object_unref(pad)
+}
+/// Makes the last letter of `TYPE=SUBTITLES` another: a kind that a reader does not know is left out, as the standard has it.
+fn without(probe: u64, seen: u64) needs { host.linux.All, std.Unsafe } {
+    let b = host.linux.media.lib.Gst.gst_mini_object_make_writable(std.ffi.Ptr.from_raw<u64>(probe + 16).read())
+    gtk.put_u64(probe + 16, b)
+    let info = gtk.Rt.calloc(1, 128) // GstMapInfo, as below
+    if host.linux.media.lib.Gst.gst_buffer_map(b, info, 3) != 0 {
+        let (data, n) = (std.ffi.Ptr.from_raw<u64>(info + 16).read(), std.ffi.Ptr.from_raw<u64>(info + 24).read())
+        let word: [u8] = "TYPE=SUBTITLES"
+        let met = gtk.read_u32(seen)
+        for i in 0..n {
+            let c = std.ffi.Ptr.from_raw<u8>(data + i).read()
+            met = if c == word[met.to_u64()] { met + 1 } else if c == word[0] { 1 } else { 0 }
+            if met == 14 { std.ffi.MutPtr.from_raw<u8>(data + i).write(88); met = 0 }
+        }
+        gtk.put_u32(seen, met)
+        host.linux.media.lib.Gst.gst_buffer_unmap(b, info)
+    }
+    gtk.Rt.free(info)
 }
 
 /// Has a playbin3 take one sound, and one picture when `pictures`, of all that the message names: by itself it takes subtitles too.

@@ -127,6 +127,9 @@ fn open(slot: u32) needs { host.linux.All, std.Unsafe } {
         host.linux.media.gst.put(sink, "caps", "video/x-raw,format=BGRA,pixel-aspect-ratio=1/1")
         host.linux.media.gst.put(sink, "max-buffers", "1")
         host.linux.media.gst.put(sink, "drop", "true")
+        // What is later than a picture of 50 a second lasts is left out, and the decoder is told to hurry: else it falls behind, further and further.
+        host.linux.media.gst.put(sink, "qos", "true")
+        host.linux.media.gst.put(sink, "max-lateness", "20000000")
         host.linux.media.lib.C.g_object_set(pipe, gtk.z("video-sink"), sink, 0)
     }
     edit(slot, { mut p => p.pipe = pipe; p.loud = loud; p.sink = sink; p.speed = 1.0 })

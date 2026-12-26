@@ -123,6 +123,7 @@ pub extern service Gst {
     fn gst_bus_remove_watch(bus: u64) -> i32 = "gst_bus_remove_watch";
     fn gst_caps_get_structure(c: u64, i: u32) -> u64 = "gst_caps_get_structure";
     fn gst_element_factory_make(@ptr factory: [u8], name: u64) -> u64 = "gst_element_factory_make";
+    fn gst_element_get_static_pad(e: u64, @ptr name: [u8]) -> u64 = "gst_element_get_static_pad";
     fn gst_element_get_bus(e: u64) -> u64 = "gst_element_get_bus";
     fn gst_element_get_state(e: u64, mut state: i32, mut pending: i32, timeout: u64) -> i32 = "gst_element_get_state";
     fn gst_element_query_duration(e: u64, format: i32, mut ns: i64) -> i32 = "gst_element_query_duration";
@@ -131,6 +132,8 @@ pub extern service Gst {
     fn gst_element_send_event(e: u64, event: u64) -> i32 = "gst_element_send_event";
     fn gst_element_set_state(e: u64, state: i32) -> i32 = "gst_element_set_state";
     fn gst_event_new_eos() -> u64 = "gst_event_new_eos";
+    fn gst_pad_add_probe(pad: u64, kinds: u32, f: u64, data: u64, destroy: u64) -> u64 = "gst_pad_add_probe";
+    fn gst_mini_object_make_writable(o: u64) -> u64 = "gst_mini_object_make_writable";
     fn gst_init(argc: u64, argv: u64) = "gst_init";
     fn gst_is_missing_plugin_message(m: u64) -> i32 = "gst_is_missing_plugin_message";
     fn gst_message_get_structure(m: u64) -> u64 = "gst_message_get_structure";
