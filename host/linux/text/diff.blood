@@ -94,7 +94,10 @@ fn units(slot: u32) -> u32 needs { host.linux.All, std.Unsafe } {
 fn place_in(root: Option<gtk.Obj>, slot: u32, x: f32, y: f32) -> u32 needs { host.linux.All, std.Unsafe } {
     let p = host.linux.pointer.local(root, slot, x, y)
     let h = host.linux.node.at(slot).h
-    host.win.code.diff.place_in(p.y, h, units(slot), { => host.linux.text.text.place_at(slot, p.x, p.y).0 })
+    host.win.code.diff.place_in(p.y, h, units(slot), { =>
+        let b = host.linux.text.text.bytes_of_text(slot)
+        host.linux.text.select.units_before(b[..], host.linux.text.text.place_at(slot, p.x, p.y).0)
+    })
 }
 
 // ---- The selection

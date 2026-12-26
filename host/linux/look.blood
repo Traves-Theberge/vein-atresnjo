@@ -5,8 +5,8 @@
 namespace host.linux.look
 
 /// The session bus, a reference of ours, and what the portal said: 0 nothing, 1 dark, 2 light.
-/// `worn`: what the app chose, 1 light, 2 dark, 0 as the desktop.
-@derive(Copy) struct Now { bus: u64, scheme: u32, contrast: u32, asked: bool, animations: bool, bold: bool, worn: u32, begun: bool }
+/// `worn`: what the app chose, 1 light, 2 dark, 0 as the desktop. `prefers`: GTK's settings prefer dark, not the app, which writes there too.
+@derive(Copy) struct Now { prefers: bool, bus: u64, scheme: u32, contrast: u32, asked: bool, animations: bool, bold: bool, worn: u32, begun: bool }
 const NOW: gtk.Fixed<Now> = gtk.fixed("linux.look.now")
 
 pub fn load() needs { host.linux.All, std.Unsafe } {}
@@ -119,10 +119,13 @@ fn read() -> bool needs { host.linux.All, std.Unsafe } {
     let said = gtk.variable("VEIN_LOOK")
     let scheme = NOW.get().scheme
     let worn = NOW.get().worn
+    // What differs from the look written there last is the desktop's.
+    let there = gtk.int_property(settings, "gtk-application-prefer-dark-theme") != 0
+    if there != host.linux.env.dark() { NOW.edit({ mut n => n.prefers = there }) }
     let dark = if said == "dark" { true } else if said == "light" { false }
         else if worn != 0 { worn == 2 }
         else if scheme == 1 { true } else if scheme == 2 { false }
-        else { gtk.int_property(settings, "gtk-application-prefer-dark-theme") != 0 || ends_dark(gtk.text_property(settings, "gtk-theme-name")) }
+        else { NOW.get().prefers || ends_dark(gtk.text_property(settings, "gtk-theme-name")) }
     let dpi = gtk.int_property(settings, "gtk-xft-dpi")
     let scale = if dpi > 0 { dpi.to_f32() / (96.0 * 1024.0) } else { 1.0 }
     let theme = gtk.text_property(settings, "gtk-theme-name").lower()

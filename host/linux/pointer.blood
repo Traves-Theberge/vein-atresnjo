@@ -303,7 +303,9 @@ fn window_drag(g: Option<gtk.Obj>, root: Option<gtk.Obj>, x: f32, y: f32, clicks
 
 fn hovered(c: Option<gtk.Obj>, x: f32, y: f32) needs { host.linux.All, std.Unsafe } {
     let root = root_of(c)
-    OVER.edit({ mut o => o.root = gtk.raw(root); o.x = x; o.y = y; o.inside = true })
+    let was = OVER.get().root
+    if was != gtk.raw(root) { let kept = gtk.keep(root); OVER.edit({ mut o => o.root = kept }); gtk.let_go(was) }
+    OVER.edit({ mut o => o.x = x; o.y = y; o.inside = true })
     look()
     host.linux.draw.fill.pointer(HOVER, gtk.raw(root), x, y, true)
     let k = CAPTURE.get()

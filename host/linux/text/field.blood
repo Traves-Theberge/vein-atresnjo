@@ -180,7 +180,7 @@ fn made(slot: u32, line: bool) -> Option<gtk.Obj> needs { host.linux.All, std.Un
             let v = gtk.Text.gtk_text_view_new()
             gtk.Text.gtk_scrolled_window_set_child(s, v)
             // Never sideways; up and down when the text is taller than the area.
-            gtk.Text.gtk_scrolled_window_set_policy(s, 2, 0)
+            gtk.Text.gtk_scrolled_window_set_policy(s, 2, 1)
             gtk.Text.gtk_text_view_set_wrap_mode(v, 3)
             gtk.Text.gtk_text_view_set_accepts_tab(v, 0)
             let b = gtk.Text.gtk_text_view_get_buffer(v)
@@ -337,8 +337,8 @@ fn asked(slot: u32, r: host.Reader) needs { host.linux.All, std.Unsafe } {
     let secret = a.flags & I_SECURE != 0 || a.fill == 3 || a.fill == 4
     let read_only = a.flags & I_READ_ONLY != 0
     let purpose = purpose(a, secret)
-    // GTK_INPUT_HINT_NO_SPELLCHECK 2, SPELLCHECK 1, PRIVATE 1024
-    let hints: u32 = (if a.flags & I_NO_CORRECTIONS != 0 { 2 } else if !f.line { 1 } else { 0 }) | (if secret { 1024 } else { 0 })
+    // GTK_INPUT_HINT_NO_SPELLCHECK 2, SPELLCHECK 1, PRIVATE 2048
+    let hints: u32 = (if a.flags & I_NO_CORRECTIONS != 0 { 2 } else if !f.line { 1 } else { 0 }) | (if secret { 2048 } else { 0 })
     if f.line {
         // A field for a password that is to be seen is still one for a password.
         let hides = a.flags & I_SECURE != 0
@@ -520,6 +520,7 @@ fn changed(slot: u32) needs { host.linux.All, std.Unsafe } {
     show_hint(slot)
     turn(slot, { mut f => f.telling = true })
     host.linux.loop.event(host.EV_TEXT, slot, 0.0, 0.0, value[..])
+    if !has(slot) { return } // the app took it away as it heard
     turn(slot, { mut f => f.telling = false })
     spell_soon(slot)
     moved(slot)

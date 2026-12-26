@@ -193,6 +193,8 @@ fn worked(box: u64) needs { host.linux.All, std.Unsafe } {
             for g in gone { host.linux.picture.pic.let_go(g) }
         }
         let who = loads().edit({ mut l => l.jobs.remove(w.key) })
+        // Of one that says no picture nobody hears: who asked would only ask again.
+        if w.pic == 0 { return }
         if who is .Some(j) { for one in j.waiting { host.linux.Run.slot(one.code, one.slot) } }
         return
     }

@@ -27,8 +27,8 @@ pub const BARE: u32 = 8
 pub const LOCKED: u32 = 16
 
 /// The scroll view that a touchpad's gesture began on, and how fast it went when the fingers left, in points a second.
-/// `decided`: whether the gesture's first move said if it slides a row (`swiping`, facet 212) or scrolls.
-@derive(Copy) struct Fling { slot: u32, vx: f32, vy: f32, last: i64, ticking: bool, bar_timer: u32, gesture: bool, decided: bool, swiping: u32 }
+/// `ticker`: the view whose clock it goes by while it is `ticking`. `decided`: whether the gesture's first move said if it slides a row (`swiping`, facet 212) or scrolls.
+@derive(Copy) struct Fling { slot: u32, vx: f32, vy: f32, last: i64, ticking: bool, ticker: u32, bar_timer: u32, gesture: bool, decided: bool, swiping: u32 }
 const FLING: gtk.Fixed<Fling> = gtk.fixed("linux.scroll.fling")
 
 /// Points a notch of a wheel moves: three lines.
@@ -53,6 +53,7 @@ pub fn gone(slot: u32) needs { host.linux.All, std.Unsafe } {
     ALL.clear(slot.to_u64())
     STICKY.clear(slot.to_u64())
     if FLING.get().slot == slot { FLING.edit({ mut f => f.slot = 0 }) }
+    if FLING.get().ticker == slot { FLING.edit({ mut f => f.ticking = false; f.ticker = 0 }) } // the clock's calls went with the view
 }
 /// `OP_CONTENT`: the size of what is in it. What it showed stays where it can; a glide to the bottom follows it.
 pub fn content(slot: u32, w: f32, h: f32) needs { host.linux.All, std.Unsafe } {
@@ -433,7 +434,7 @@ fn tick_soon(slot: u32) needs { host.linux.All, std.Unsafe } {
     if FLING.get().ticking { return }
     let v = host.linux.node.view(slot)
     if v is .None { return }
-    FLING.edit({ mut g => g.ticking = true; g.last = gtk.GLib.g_get_monotonic_time() })
+    FLING.edit({ mut g => g.ticking = true; g.ticker = slot; g.last = gtk.GLib.g_get_monotonic_time() })
     let _ = gtk.Gtk.gtk_widget_add_tick_callback(v, gtk.Fn.i_uuu({ _w, _clock, _d => tick() }), 0, 0)
 }
 /// The glide after the fingers ended: to the nearest stop now.
