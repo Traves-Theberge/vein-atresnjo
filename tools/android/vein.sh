@@ -14,7 +14,8 @@ stage_android() {
   for f in "$1"/host/*.blood; do case $f in */load.blood | */consts.blood | */package.blood) ;; *) [ ! -e "$f" ] || rm "$f" ;; esac; done
   {
     printf '/// `host` for Android, put together by bin/vein: see docs/android.md.\nPackage {\n    name: "host"\n    version: "0.1.0"\n'
-    printf '    deps: [Dep { name: "jvm", allow_ffi: true }]\n    ffi: .Some { value: Ffi { symbols: ["*", "@indirect"] } }\n'
+    printf '    deps: [Dep { name: "jvm", allow_ffi: true }]\n'
+    printf '    ffi: .Some { value: Ffi { symbols: ["*", "@indirect"], common: Link { libs: ["veinground", "log", "android"], lib_dirs: ["lib"] } } }\n'
     printf '    batches: [Batch { name: "host", include: ["host/*.blood", "host/**/*.blood"] }]\n}\n'
   } > "$1/host/package.new"; put "$1/host/package.new" "$1/host/package.blood"
   { printf 'namespace host\n\n// Written by bin/vein from host/shared/api.blood: the numbers the host and vein/ share.\n\n'; grep '^pub const' host/shared/api.blood; } > "$1/host/consts.new"
@@ -57,14 +58,17 @@ android_sdk() {
 }
 
 # The host as one library, $kept/libveinhost.so: host/android and the parts the app names in USES, with a runtime of its
-# own beside the app's. The 64 zeros of `vein_ground` (jvm/state.blood) come from the assembler.
+# own beside the app's. The 64 zeros of `vein_ground` (jvm/state.blood) come from the assembler, as host/lib/libveinground.a,
+# which the `Link` of the staged package names with liblog and libandroid: Blood passes no other options to the linker.
 android_host() {
   find host/android jvm -name '*.blood' > "$kept/files.new"; put "$kept/files.new" "$kept/files"
   if fresh "$kept/libveinhost.so" "$kept/files" $(cat "$kept/files") host/shared/api.blood "$(command -v blood)" "$HOME/.blood/default" bin/vein tools/android/vein.sh; then return; fi
   stage_android "$kept" "$USES"
   printf '\t.bss\n\t.globl vein_ground\n\t.hidden vein_ground\n\t.p2align 4\nvein_ground:\n\t.zero 64\n\t.size vein_ground, 64\n\t.section .note.GNU-stack,"",@progbits\n' > "$kept/ground.s"
   "$llvm/clang" --target=aarch64-linux-android28 -c "$kept/ground.s" -o "$kept/ground.o" || return 1
-  (cd "$kept" && CCC_OVERRIDE_OPTIONS="+$PWD/ground.o +-llog +-landroid" blood build host --emit cdylib --target android-arm64 --rt-prefix vein_hostrt -o libveinhost.new 2>&1 | grep -v '^### ') >&2
+  mkdir -p "$kept/host/lib"; rm -f "$kept/host/lib/libveinground.a"
+  "$llvm/llvm-ar" rcs "$kept/host/lib/libveinground.a" "$kept/ground.o" || return 1
+  (cd "$kept" && blood build host --emit cdylib --target android-arm64 --rt-prefix vein_hostrt -o libveinhost.new 2>&1 | grep -v '^### ') >&2
   [ -f "$kept/libveinhost.new" ] || return 1
   mv "$kept/libveinhost.new" "$kept/libveinhost.so"
 }
