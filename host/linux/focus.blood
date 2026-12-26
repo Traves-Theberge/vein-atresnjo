@@ -125,6 +125,15 @@ fn facet(slot: u32, v: Option<gtk.Obj>, args: host.Reader) needs { host.linux.Al
     if host.linux.view.is_view(v) { gtk.Gtk.gtk_widget_set_focusable(v, 1) }
     if automatic && !was.automatic { host.linux.plug.after_commit(host.linux.Hooks.slot({ s => automatic_focus(s) }), slot) }
 }
+/// The slot's node went. After a trap the focus goes back to what had it before, unless something has it by then.
+pub fn gone(slot: u32) needs { host.linux.All, std.Unsafe } {
+    let was = FOCI.at(slot.to_u64())
+    FOCI.clear(slot.to_u64())
+    HOLDS.clear(slot.to_u64())
+    // GTK says so later, when the slot may be another node's.
+    if NOW.get().slot == slot { NOW.edit({ mut n => n.slot = 0 }); host.linux.inside.focus_moved(slot, 0) }
+    if was.trap && was.back != 0 { host.linux.plug.after_commit(host.linux.Hooks.slot({ s => if focused() == 0 { set(s) } }), was.back) }
+}
 fn automatic_focus(slot: u32) needs { host.linux.All, std.Unsafe } {
     if FOCI.at(slot.to_u64()).automatic { set(slot) }
 }

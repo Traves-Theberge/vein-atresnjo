@@ -73,6 +73,16 @@ fn facet(slot: u32, args: host.Reader, up: bool) needs { host.linux.All, std.Uns
     t.edit(slot.to_u64(), { mut h => h.at = mine; h.len = n.to_u64() })
 }
 
+/// The slot's node went.
+pub fn gone(slot: u32) needs { host.linux.All, std.Unsafe } {
+    for up in [false, true] {
+        let t = table(up)
+        let h = t.at(slot.to_u64())
+        if h.at != 0 { gtk.Rt.free(h.at); t.clear(slot.to_u64()) }
+    }
+    OWN.clear(slot.to_u64())
+}
+
 /// The slot's list of chords; "" for none.
 fn list(slot: u32, up: bool) -> str needs { host.linux.All, std.Unsafe } {
     let h = table(up).at(slot.to_u64())

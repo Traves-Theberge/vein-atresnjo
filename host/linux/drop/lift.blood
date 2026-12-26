@@ -16,8 +16,8 @@ const LISTS: gtk.Table<List> = gtk.table("linux.drop.lift.lists")
 pub fn moves(slot: u32) -> bool needs { host.linux.All, std.Unsafe } { LISTS.at(slot.to_u64()).on }
 
 /// The row being dragged in `list`. `x`, `y` where the press began and `px`, `py` where the pointer is, in the list's view;
-/// `scrolled` how far the list was scrolled along when it began. `next`: the widget the row stood before, for its place
-/// among them comes back when it is let go. `tick`: GTK's callback of frames, while it goes on or rows are on their way.
+/// `scrolled` how far the list was scrolled along when it began. `next`: the widget the row stood before, a
+/// reference of ours, for its place among them comes back when it is let go. `tick`: GTK's callback of frames, while it goes on or rows are on their way.
 @derive(Copy) struct Lift {
     list: u32, row: u32, side: bool, lifted: bool, x: f32, y: f32, px: f32, py: f32, scrolled: f32,
     next: u64, tick: u32, last: i64,
@@ -51,6 +51,14 @@ fn facet(slot: u32, v: Option<gtk.Obj>, r: host.Reader) needs { host.linux.All, 
     let _ = gtk.connect(g, "cancel", gtk.Fn.v_uuu({ _g, _seq, d => ended(d.to_u32(), false) }), d)
     gtk.Gtk.gtk_widget_add_controller(v, g)
     LISTS.edit(slot.to_u64(), { mut l => l.gesture = gtk.raw(g) })
+}
+
+/// The slot's node went: a list, or a row of one.
+pub fn gone(slot: u32) needs { host.linux.All, std.Unsafe } {
+    let l = LIFT.get()
+    if l.row != 0 && (l.row == slot || l.list == slot) { ended(l.list, false) }
+    LISTS.clear(slot.to_u64())
+    ASIDE.clear(slot.to_u64())
 }
 
 /// How far the core moves a node from its frame for a drag: the lifted row and those that make room. host/linux/scroll.blood asks.
@@ -104,7 +112,7 @@ fn lift(g: u64) needs { host.linux.All, std.Unsafe } {
     let _ = host.linux.term.lib.Ui.gtk_gesture_set_state(g, 1) // claimed: no tap, no drag of what is in the row
     let l = LIFT.get()
     let (lv, rv) = (host.linux.node.view(l.list), host.linux.node.view(l.row))
-    let next = gtk.raw(gtk.Gtk.gtk_widget_get_next_sibling(rv))
+    let next = gtk.keep(gtk.Gtk.gtk_widget_get_next_sibling(rv))
     if next != 0 {
         let _ = gtk.GLib.g_object_ref(rv)
         gtk.Gtk.gtk_widget_unparent(rv)
@@ -221,17 +229,19 @@ fn ended(list: u32, dropped: bool) needs { host.linux.All, std.Unsafe } {
     let lv = host.linux.node.view(l.list)
     // Its place among the others' widgets, which is that of its node.
     let rv = host.linux.node.view(l.row)
-    if l.next != 0 && !(rv is .None) && gtk.raw(gtk.Gtk.gtk_widget_get_parent(gtk.at(l.next))) == gtk.raw(lv) {
+    let there = !(rv is .None) && !(lv is .None) && gtk.raw(gtk.Gtk.gtk_widget_get_parent(rv)) == gtk.raw(lv)
+    if l.next != 0 && there && gtk.raw(gtk.Gtk.gtk_widget_get_parent(gtk.at(l.next))) == gtk.raw(lv) {
         let _ = gtk.GLib.g_object_ref(rv)
         gtk.Gtk.gtk_widget_unparent(rv)
         gtk.Gtk.gtk_widget_insert_before(rv, lv, gtk.at(l.next))
         gtk.GLib.g_object_unref(rv)
     }
+    gtk.let_go(l.next)
     for i in 0..ASIDE.len() { ASIDE.clear(i) }
     if !(rv is .None) { host.linux.view.on_draw(l.row, 0) }
-    if l.tick != 0 { host.linux.term.lib.Ui.gtk_widget_remove_tick_callback(gtk.raw(lv), l.tick) }
-    LIFT.edit({ mut k => k.tick = 0 })
-    gtk.Gtk.gtk_widget_queue_allocate(lv)
+    if l.tick != 0 && !(lv is .None) { host.linux.term.lib.Ui.gtk_widget_remove_tick_callback(gtk.raw(lv), l.tick) }
+    LIFT.edit({ mut k => k.tick = 0; k.next = 0 })
+    if !(lv is .None) { gtk.Gtk.gtk_widget_queue_allocate(lv) }
     if !dropped { return }
     let n = host.linux.node.at(l.row)
     let (x, y) = if l.side { (n.x + by + n.w / 2.0, n.y + n.h / 2.0) } else { (n.x + n.w / 2.0, n.y + by + n.h / 2.0) }

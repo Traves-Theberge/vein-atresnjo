@@ -45,6 +45,9 @@ fn facet(slot: u32, v: Option<gtk.Obj>, r: host.Reader) needs { host.linux.All, 
     gtk.GLib.g_object_set_data(w, gtk.z("vein-tear"), 1)
 }
 
+/// The slot's node went.
+pub fn gone(slot: u32) needs { host.linux.All, std.Unsafe } { if HEARS.at(slot.to_u64()).on { facet(slot, .None, host.Reader { at: 0, end: 0 }) } }
+
 /// Whether the event was taken.
 fn heard(c: Option<gtk.Obj>, e: u64) -> bool needs { host.linux.All, std.Unsafe } {
     let kind = host.linux.term.lib.Ui.gdk_event_get_event_type(e)

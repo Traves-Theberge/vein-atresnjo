@@ -63,6 +63,18 @@ fn rowed(slot: u32, r: host.Reader) needs { host.linux.All, std.Unsafe } {
     changed()
 }
 
+/// The slot's node went.
+pub fn gone(slot: u32) needs { host.linux.All, std.Unsafe } {
+    let had = state({ mut s =>
+        let had = s.together.remove(slot).is_some()
+        if s.rows.remove(slot).is_some() { had = true }
+        let _ = s.tags.remove(slot)
+        let _ = s.waiting.remove(slot)
+        had
+    })
+    if had { changed() }
+}
+
 // ---- Units and bytes
 
 /// The UTF-16 units of UTF-8 bytes up to a byte.
