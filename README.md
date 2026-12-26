@@ -14,7 +14,7 @@ What is alike:
   only the views that differ.
 - Switches, sliders, date pickers, text fields, menus, scrolling and an iPhone's navigation are the system's own.
 - You lay out boxes with flexbox and style them yourself.
-- `bin/vein dev` shows every save in the running app, on the Mac and in the iPhone simulator.
+- `bin/vein dev` shows every save in the running app, on the Mac and in the iPhone simulator; with `--linux` it starts the app anew.
 
 What differs:
 
@@ -24,7 +24,8 @@ What differs:
 - It runs on iPhone, Mac and Windows 11. Apps build for Android too, and the Gallery has run on the Android emulator
   (Android 15 and 9), not yet on a phone; see [Vein on Android](docs/android.md). The [Windows part](docs/windows.md) is
   new: it has run in a virtual machine, and on no real PC yet. There Vein draws the controls itself, after those of
-  Windows 11. The host is Blood too, but for the file that reports a crash.
+  Windows 11. The host is Blood too, but for the file that reports a crash. It runs on Linux with GTK 4 as well, so far only
+  tried in containers; see [Vein on Linux](docs/linux.md).
 - Vein draws some things itself: charts, drawings, formulas, the code editor's text, and on the Mac also plain text.
 - It is young, and there are far fewer libraries.
 

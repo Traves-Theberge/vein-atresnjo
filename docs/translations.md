@@ -113,7 +113,8 @@ title of the app's (`desktop.Menu.role`) and `settings`, also in the Dock's menu
 Copy Link, the sidebar's button in a toolbar, what screen readers hear for the grip of a block, a checkbox and states
 UIKit has no property for, and why an update failed. Vein has them in English, Japanese, Simplified and Traditional
 Chinese, Korean, German, French, Spanish, Portuguese, Russian and Italian, in the words the system uses; other languages
-show English. Errors that mean the app or its feed is set up wrong, such as a feed that is not signed, stay English. A language the app has no texts in is not used, so that its
+show English. Errors that mean the app or its feed is set up wrong, such as a feed that is not signed, stay English. On Linux Vein's own words
+are English for now. A language the app has no texts in is not used, so that its
 menus and its content agree, and an app without `locales` stays English. A title of the app's always wins.
 
 Menus are found by what they are: `View.command("Edit", ..)` adds to the Edit menu in every language, and so do
