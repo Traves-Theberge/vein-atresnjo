@@ -322,6 +322,9 @@ Until then it is a note of what the app said of it. Once made it stays. On the M
 - Only a box or text with nothing but the facets in `can_wait` waits. One with any other facet is made at once, with all in it, and so is all in a native
   component or a zoom. A new facet that only changes how a view looks can go in that list; one that starts something, listens or moves views must not.
 
+A new box goes into the window only when the operations about it and all in it are through (`join` in `host/ios/main.blood`), because UIKit takes longer to
+add a view in a window. A facet that needs the window or what the view is in must not be in `can_be_told` there.
+
 ## Something of Apple's is missing
 
 The lists have what the host uses. They are ordinary source and grow by hand. Add to the shared list, not to a

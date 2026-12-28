@@ -325,7 +325,8 @@ fn apply(at: u64, length: u64) needs { host.side.All, std.Unsafe } {
     host.side.loop.begin()
     host.shared.effect.coming(at, length)
     host.shared.late.begin()
-    while r.at < r.end { let op = int(mut r); if op < 14 { change(op, mut r) } else { ask(op, mut r) } }
+    while r.at < r.end { let op = int(mut r); if op < 14 { change(op, mut r) } else { host.side.main.join(); ask(op, mut r) } }
+    host.side.main.join()
     host.shared.late.look()
     host.side.main.committed()
     host.shared.plug.run_committed()
@@ -337,6 +338,8 @@ fn unknown(op: u32) needs { host.side.All, std.Unsafe } { host.log("unknown oper
 fn change(op: u32, mut r: host.Reader) needs { host.side.All, std.Unsafe } {
     let slot = int(mut r)
     if host.shared.late.takes(op, slot, mut r) { return }
+    let next = r
+    host.side.main.before(op, slot, int(mut next))
     match op {
         1 => { let kind = int(mut r); let parent = int(mut r); grow(slot); host.side.main.create(slot, kind, parent) }
         2 => { let v = objc.hold(at(slot)); if what(slot) == HOLDER { host.Own.vein_gone(v); put(slot, .None) } else { host.side.main.remove(slot) } }

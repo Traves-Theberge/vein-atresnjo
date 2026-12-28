@@ -403,6 +403,7 @@ fn solid(slot: u32) needs { host.side.All, std.Unsafe } {
 }
 /// As the app would have it made now: the parent is there.
 fn make(slot: u32) needs { host.side.All, std.Unsafe } {
+    host.side.main.join() // it goes between the views that are there
     let l = leaf(slot)
     let (now, was) = (l, TREE.get().making)
     now.bits = l.bits & ~WAITS
@@ -619,6 +620,7 @@ fn still(slot: u32) -> bool needs { host.side.All, std.Unsafe } {
 }
 /// The views of `slot` are free for another. It waits again with `waits`, and is gone without. False when they are its own.
 fn rest(slot: u32, waits: bool) -> bool needs { host.side.All, std.Unsafe } {
+    host.side.main.join()
     if TREE.get().making || host.side.late.spoken() { return false }
     let (h, n): (u64, u64) = (0, 0)
     if !shape(slot, 0, false, mut h, mut n) || !still(slot) { return false }
