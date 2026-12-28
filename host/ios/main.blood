@@ -183,7 +183,7 @@ fn menu_item(me: Option<objc.Id>, slot: u32, parent: u32) -> Option<objc.Id> nee
 }
 fn make(me: Option<objc.Id>, slot: u32, kind: u32, parent: u32) -> Option<objc.Id> needs { host.ios.All, std.Unsafe } {
     match kind {
-        host.K_TEXT => objc.make(host.C.VeinClass(c"VeinLabel")),
+        host.K_TEXT => host.ios.text.label(host.shared.late.blank(slot)),
         host.K_CANVAS => objc.make(host.C.VeinClass(c"VeinCanvas")),
         host.K_ICON => { let v = objc.make(ios.UIImageView()); ios.UIKit.set_content_mode(v, ios.UIViewContentModeCenter); v }
         host.K_BUTTON => control(ios.UIKit.button_with_type(ios.UIButton(), ios.UIButtonTypeSystem), me, c"pressed:", ios.UIControlEventTouchUpInside),

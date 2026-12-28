@@ -321,6 +321,9 @@ Until then it is a note of what the app said of it. Once made it stays. On the M
 - A scroll view that is asked for its accessibility, or for what can have the focus, makes what it is asked for. While VoiceOver or Switch Control runs nothing waits.
 - Only a box or text with nothing but the facets in `can_wait` waits. One with any other facet is made at once, with all in it, and so is all in a native
   component or a zoom. A new facet that only changes how a view looks can go in that list; one that starts something, listens or moves views must not.
+- **A text made at once far from what shows is drawn later.** Its label is there with its frame, and says its words to whoever asks for `text`,
+  `attributedText` or its accessibility. UIKit gets the words when it comes near. It is drawn at once in a node with a facet that is neither in
+  `can_wait` nor in `can_draw_later`: one that moves or changes what is drawn must stay out of both.
 
 A new box goes into the window only when the operations about it and all in it are through (`join` in `host/ios/main.blood`), because UIKit takes longer to
 add a view in a window. A facet that needs the window or what the view is in must not be in `can_be_told` there.
