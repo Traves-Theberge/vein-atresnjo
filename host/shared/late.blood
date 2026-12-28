@@ -8,16 +8,20 @@
 /// the focus. So VoiceOver, focus, selections and whatever else goes over the views miss nothing. Where something is
 /// read aloud none waits. Only boxes and texts wait, below boxes and up to a scroll view, and only while the app says of them what
 /// `can_wait` lists. All others are made at once, and all they are in.
+///
+/// A text that is made at once and far away is a view and has its words for whoever asks. Only its letters are drawn when it comes near.
 namespace host.shared.late
 
 /// What is known of a slot in a scroll view. `parent` to `last` are slots, 0 for none; children are in the order that
 /// they are drawn. `open`: how many of its children wait or have one inside that does. `x` to `h`: its frame. `left` to `bottom`: how far it and all in it
-/// reach, from its own corner; of a scroll view, what showed when it was gone over last.
+/// reach, from its own corner; of a scroll view, what showed when it was gone over last. `blanks`: how many of its children are `BLANK` or
+/// have one inside that is.
 @derive(Copy) @repr(C) struct Leaf {
     parent: u32, before: u32, after: u32, first: u32, last: u32, kind: u32, bits: u32, open: u32,
     x: f64, y: f64, w: f64, h: f64,
     left: f64, top: f64, right: f64, bottom: f64,
     paint: u64, text: u64, text_size: u64, facets: u64, facets_size: u64,
+    blanks: u64,
 }
 /// It is known here.
 const KNOWN: u32 = 1
@@ -33,12 +37,16 @@ const PLACED: u32 = 32
 const NOTED: u32 = 64
 /// The app said something of it, or of what it is in, that a view has to be its own for.
 const OWN: u32 = 128
+/// Texts in it can be drawn later.
+const DRAWS: u32 = 256
+/// A text whose letters are not drawn yet.
+const BLANK: u32 = 512
 
-/// `at`: the leaves by slot. `scrolls`: the scroll views, `count` of them. `waiting`: how many wait. `applying`: a batch
-/// is, and `look` comes after it. `making`: a view is being made, and what waits in it comes later, as it does for others.
-@derive(Copy) struct Tree { at: u64, room: u64, scrolls: u64, count: u64, space: u64, waiting: u64, applying: bool, changed: bool, making: bool }
+/// `at`: the leaves by slot. `scrolls`: the scroll views, `count` of them. `waiting`: how many wait, and `blanks`: how many are `BLANK`.
+/// `applying`: a batch is, and `look` comes after it. `making`: a view is being made, and what waits in it comes later, as it does for others.
+@derive(Copy) struct Tree { at: u64, room: u64, scrolls: u64, count: u64, space: u64, waiting: u64, blanks: u64, applying: bool, changed: bool, making: bool }
 const TREE: objc.Fixed<Tree> = objc.fixed("shared.late.tree")
-const SIZE: u64 = 136
+const SIZE: u64 = 144
 // Where the fields of a `Leaf` are, for what comes thousands of times in a batch and wants one or two of them.
 const PARENT: u64 = 0
 const BEFORE: u64 = 4
@@ -53,6 +61,7 @@ const REACH: u64 = 64
 const PAINT: u64 = 96
 const TEXT: u64 = 104
 const FACETS: u64 = 120
+const BLANKS: u64 = 136
 @inline fn at_() -> u64 needs { host.side.All, std.Unsafe } { TREE.get().at }
 /// For a slot with room. `t` is where the leaves are.
 @inline fn get(t: u64, slot: u32, field: u64) -> u32 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u32>(t + slot.to_u64() * SIZE + field).read() }
@@ -64,7 +73,7 @@ const FACETS: u64 = 120
 
 fn no_leaf() -> Leaf {
     Leaf { parent: 0, before: 0, after: 0, first: 0, last: 0, kind: 0, bits: 0, open: 0, x: 0.0, y: 0.0, w: 0.0, h: 0.0,
-        left: 0.0, top: 0.0, right: 0.0, bottom: 0.0, paint: 0, text: 0, text_size: 0, facets: 0, facets_size: 0 }
+        left: 0.0, top: 0.0, right: 0.0, bottom: 0.0, paint: 0, text: 0, text_size: 0, facets: 0, facets_size: 0, blanks: 0 }
 }
 @inline fn leaf(slot: u32) -> Leaf needs { host.side.All, std.Unsafe } {
     let t = TREE.get()
@@ -142,6 +151,7 @@ fn append(slot: u32, parent: u32) needs { host.side.All, std.Unsafe } {
     if last != 0 { put(t, last, AFTER, slot) } else { put(t, parent, FIRST, slot) }
     put(t, parent, LAST, slot)
     if is_open(t, slot) { opened(t, parent) }
+    if is_blank(t, slot) { blanked(t, parent) }
     moved_in(t, parent)
 }
 fn cut(slot: u32) needs { host.side.All, std.Unsafe } {
@@ -151,6 +161,7 @@ fn cut(slot: u32) needs { host.side.All, std.Unsafe } {
     if before != 0 { put(t, before, AFTER, after) } else { put(t, parent, FIRST, after) }
     if after != 0 { put(t, after, BEFORE, before) } else { put(t, parent, LAST, before) }
     if is_open(t, slot) { closed(t, parent) }
+    if is_blank(t, slot) { drawn(t, parent) }
     moved_in(t, parent)
     put(t, slot, PARENT, 0); put(t, slot, BEFORE, 0); put(t, slot, AFTER, 0)
 }
@@ -172,6 +183,26 @@ fn closed(t: u64, slot: u32) needs { std.Unsafe } {
     while at != 0 {
         put(t, at, OPEN, get(t, at, OPEN) - 1)
         if is_open(t, at) { return }
+        at = get(t, at, PARENT)
+    }
+}
+/// Whether it is a text without its letters, or something in it is.
+@inline fn is_blank(t: u64, slot: u32) -> bool needs { std.Unsafe } { get(t, slot, BITS) & BLANK != 0 || get_w(t, slot, BLANKS) != 0 }
+/// One more of the children of `slot` is blank, and one less.
+fn blanked(t: u64, slot: u32) needs { std.Unsafe } {
+    let at = slot
+    while at != 0 {
+        let was = is_blank(t, at)
+        put_w(t, at, BLANKS, get_w(t, at, BLANKS) + 1)
+        if was { return }
+        at = get(t, at, PARENT)
+    }
+}
+fn drawn(t: u64, slot: u32) needs { std.Unsafe } {
+    let at = slot
+    while at != 0 {
+        put_w(t, at, BLANKS, get_w(t, at, BLANKS) - 1)
+        if is_blank(t, at) { return }
         at = get(t, at, PARENT)
     }
 }
@@ -198,6 +229,7 @@ fn wipe(t: u64, slot: u32, mut n: u64) needs { host.side.All, std.Unsafe } {
     let (b, c) = (get(t, slot, BITS), get(t, slot, FIRST))
     if b & NOTED != 0 { for field in [PAINT, TEXT, FACETS] { give_back(get_w(t, slot, field)) } }
     set(slot, no_leaf())
+    if b & BLANK != 0 { TREE.edit({ mut e => e.blanks -= 1 }) }
     if b & WAITS != 0 { n += 1; host.shared.loop.free(slot) }
     if b & SCROLLS != 0 { not_scrolled(slot) }
     while c != 0 { let next = get(t, c, AFTER); wipe(t, c, mut n); c = next }
@@ -235,6 +267,11 @@ fn can_wait(facet: u32) -> bool {
         _ => false,
     }
 }
+/// Whether the texts in a node with this facet, which cannot wait, can still be drawn later: it is about the focus, keys, the
+/// pointer or what is spoken, and neither moves nor changes what is drawn.
+fn can_draw_later(facet: u32) -> bool { match facet { 3 | 4 | 5 | 110 | 111 | 180 | 183 | 185 | 186 => true, _ => false } }
+/// Whether the letters of a text that is about to be made come later.
+pub fn blank(slot: u32) -> bool needs { host.side.All, std.Unsafe } { bits(slot) & BLANK != 0 }
 /// An operation about a slot that `host/shared/loop.blood` read. Whether that is all there is to do.
 @inline pub fn takes(op: u32, slot: u32, mut r: host.Reader) -> bool needs { host.side.All, std.Unsafe } {
     if !host.side.late.ON { return false }
@@ -246,11 +283,14 @@ fn created(op: u32, slot: u32, mut r: host.Reader) -> bool needs { host.side.All
     let a = r
     let (first, second) = (host.shared.plug.int(mut a), host.shared.plug.int(mut a))
     let (kind, parent): (u32, u32) = if op == 1 { (first, second) } else { (0, first) }
-    let inside = bits(parent) & HOLDS != 0
-    if kind == host.K_SCROLL { link(slot, if inside { parent } else { 0 }, kind, HOLDS | SCROLLS); is_scrolled(slot); return false }
-    if !inside { if bits(slot) & KNOWN != 0 { gone(slot) }; return false }
-    let waits = (kind == BOX || kind == host.K_TEXT) && !host.side.late.spoken()
-    link(slot, parent, kind, (if kind == BOX { HOLDS } else { 0 }) | (if waits { WAITS | NOTED } else { 0 }))
+    let of = bits(parent) & (HOLDS | DRAWS)
+    let (inside, plain) = (of & HOLDS != 0, kind == BOX || kind == host.K_TEXT)
+    if kind == host.K_SCROLL { link(slot, if inside { parent } else { 0 }, kind, HOLDS | DRAWS | SCROLLS); is_scrolled(slot); return false }
+    if of == 0 || !inside && !plain { if bits(slot) & KNOWN != 0 { gone(slot) }; return false }
+    let waits = inside && plain && !host.side.late.spoken()
+    let blank = kind == host.K_TEXT && !waits && of & DRAWS != 0
+    link(slot, parent, kind, (if kind == BOX { of } else { 0 }) | (if waits { WAITS | NOTED } else { 0 }) | (if blank { BLANK } else { 0 }))
+    if blank { TREE.edit({ mut t => t.blanks += 1; t.changed = true }) }
     if !waits { return false }
     TREE.edit({ mut t => t.waiting += 1; t.changed = true })
     host.shared.loop.wait(slot)
@@ -293,8 +333,8 @@ fn told(op: u32, slot: u32, mut r: host.Reader) -> bool needs { host.side.All, s
         9 | 10 => {
             let id = host.shared.plug.int(mut a)
             let (at, n): (u64, u32) = if op == 9 { host.shared.plug.run(mut a) } else { (0, 0) }
-            if was & SCROLLS != 0 { if id == ZOOM { all_made(slot) }; false }
-            else if !can_wait(id) { all_made(slot); false }
+            if was & SCROLLS != 0 { if id == ZOOM { all_made(slot, false) }; false }
+            else if !can_wait(id) { all_made(slot, can_draw_later(id)); false }
             else { if noted { note(slot, id, op == 9, at, n) }; waits }
         }
         _ => { if waits { need(slot) }; let l = leaf(slot); l.bits = l.bits | OWN; set(slot, l); false }
@@ -312,10 +352,12 @@ fn placed(slot: u32, mut a: host.Reader, waits: bool) -> bool needs { host.side.
     // One that moves on the screen, or over it, does so as a view.
     let shows = waits && moves && passes(slot, x, y, w, h)
     if shows { need(slot) }
+    if moves && is_blank(at_(), slot) && passes(slot, x, y, w, h) { draw_all(slot) }
     let t = at_()
+    let same = get_f(t, slot, X + 16) == w && get_f(t, slot, X + 24) == h // then it reaches as far from its own corner as before
     put_f(t, slot, X, x); put_f(t, slot, X + 8, y); put_f(t, slot, X + 16, w); put_f(t, slot, X + 24, h)
     put(t, slot, BITS, get(t, slot, BITS) | PLACED)
-    moved_in(t, slot)
+    if !same { moved_in(t, slot) }
     moved_in(t, get(t, slot, PARENT))
     if !TREE.get().changed { TREE.edit({ mut n => n.changed = true }) }
     waits && !shows
@@ -384,14 +426,44 @@ pub fn wanted(slot: u32, r: objc.Rect) needs { host.side.All, std.Unsafe } {
     host.side.late.quiet({ => go_over(slot, 0.0, 0.0, r) })
     settle(before)
 }
-/// All in it is made, now and from now on.
-fn all_made(slot: u32) needs { host.side.All, std.Unsafe } { need(slot); solid(slot) }
-fn solid(slot: u32) needs { host.side.All, std.Unsafe } {
+/// All in it is made, now and from now on, and without `later` its texts are drawn at once too.
+fn all_made(slot: u32, later: bool) needs { host.side.All, std.Unsafe } {
+    need(slot)
+    if !later { draw_all(slot) }
+    solid(slot, if later { HOLDS } else { HOLDS | DRAWS })
+}
+fn solid(slot: u32, no_more: u32) needs { host.side.All, std.Unsafe } {
     let l = leaf(slot)
-    l.bits = l.bits & ~HOLDS | OWN
+    l.bits = l.bits & ~no_more | OWN
     set(slot, l)
     let c = l.first
-    while c != 0 { if bits(c) & SCROLLS == 0 { solid(c) }; c = leaf(c).after }
+    while c != 0 { if bits(c) & SCROLLS == 0 { solid(c, no_more) }; c = leaf(c).after }
+}
+/// The letters of the text of `slot`, or of all texts in it.
+fn draw_all(slot: u32) needs { host.side.All, std.Unsafe } {
+    let t = at_()
+    if get(t, slot, BITS) & BLANK != 0 { draw(slot); return }
+    let c = get(t, slot, FIRST)
+    while c != 0 && get_w(t, slot, BLANKS) != 0 { if is_blank(t, c) { draw_all(c) }; c = get(t, c, AFTER) }
+}
+fn draw(slot: u32) needs { host.side.All, std.Unsafe } {
+    let t = at_()
+    put(t, slot, BITS, get(t, slot, BITS) & ~BLANK)
+    drawn(t, get(t, slot, PARENT))
+    TREE.edit({ mut e => e.blanks -= 1 })
+    host.side.late.draw(host.shared.loop.made(slot))
+}
+/// The letters of what is near in `slot`, where `slot` is at `x`, `y`.
+fn draw_near(slot: u32, x: f64, y: f64, near: objc.Rect) needs { host.side.All, std.Unsafe } {
+    let t = at_()
+    let c = get(t, slot, FIRST)
+    while c != 0 {
+        if is_blank(t, c) && get(t, c, BITS) & SCROLLS == 0 {
+            let (left, top, r) = (x + get_f(t, c, X), y + get_f(t, c, X + 8), reach_in(t, c))
+            if meet(objc.Rect { x: left + r.x, y: top + r.y, w: r.w, h: r.h }, near) { if get(t, c, BITS) & BLANK != 0 { draw(c) } else { draw_near(c, left, top, near) } }
+        }
+        c = get(t, c, AFTER)
+    }
 }
 /// Whether any view waits.
 @inline pub fn any() -> bool needs { host.side.All, std.Unsafe } { TREE.get().waiting != 0 }
@@ -403,6 +475,7 @@ fn solid(slot: u32) needs { host.side.All, std.Unsafe } {
 }
 /// As the app would have it made now: the parent is there.
 fn make(slot: u32) needs { host.side.All, std.Unsafe } {
+    host.side.main.join() // it goes between the views that are there
     let l = leaf(slot)
     let (now, was) = (l, TREE.get().making)
     now.bits = l.bits & ~WAITS
@@ -515,6 +588,7 @@ fn look_in(slot: u32, shows: objc.Rect) needs { host.side.All, std.Unsafe } {
     let all = if host.side.late.animates() { around(shows, was) } else { shows }
     l.left = shows.x; l.top = shows.y; l.right = shows.x + shows.w; l.bottom = shows.y + shows.h
     set(slot, l)
+    if l.blanks != 0 { draw_near(slot, 0.0, 0.0, near(all)) }
     if l.open == 0 { return }
     host.side.late.quiet({ =>
         // Only after a jump: views that go while a scroll runs cost it a refresh, and it makes few at a time.
@@ -528,10 +602,10 @@ pub fn begin() needs { host.side.All, std.Unsafe } { if host.side.late.ON { TREE
 pub fn look() needs { host.side.All, std.Unsafe } {
     if !host.side.late.ON { return }
     let t = TREE.get()
-    if t.changed && t.waiting != 0 {
+    if t.changed && (t.waiting != 0 || t.blanks != 0) {
         for i in 0..t.count {
             let slot = scroll_at(i)
-            if leaf(slot).open != 0 { look_in(slot, host.side.late.shows(host.shared.loop.made(slot))) }
+            if leaf(slot).open != 0 || leaf(slot).blanks != 0 { look_in(slot, host.side.late.shows(host.shared.loop.made(slot))) }
         }
     }
     sweep()
@@ -540,10 +614,10 @@ pub fn look() needs { host.side.All, std.Unsafe } {
 /// A scroll view scrolled or got another size.
 pub fn scrolled(slot: u32) needs { host.side.All, std.Unsafe } {
     let t = TREE.get()
-    if t.waiting == 0 || bits(slot) & SCROLLS == 0 { return }
+    if t.waiting == 0 && t.blanks == 0 || bits(slot) & SCROLLS == 0 { return }
     if t.applying { TREE.edit({ mut n => n.changed = true }); return }
     let l = leaf(slot)
-    if l.open == 0 { return }
+    if l.open == 0 && l.blanks == 0 { return }
     let shows = host.side.late.shows(host.shared.loop.made(slot))
     let (x, y) = ((shows.x - l.left).abs(), (shows.y - l.top).abs())
     if x < STEP && y < STEP && shows.w == l.right - l.left && shows.h == l.bottom - l.top { return }
@@ -619,6 +693,7 @@ fn still(slot: u32) -> bool needs { host.side.All, std.Unsafe } {
 }
 /// The views of `slot` are free for another. It waits again with `waits`, and is gone without. False when they are its own.
 fn rest(slot: u32, waits: bool) -> bool needs { host.side.All, std.Unsafe } {
+    host.side.main.join()
     if TREE.get().making || host.side.late.spoken() { return false }
     let (h, n): (u64, u64) = (0, 0)
     if !shape(slot, 0, false, mut h, mut n) || !still(slot) { return false }

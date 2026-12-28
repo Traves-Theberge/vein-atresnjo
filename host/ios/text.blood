@@ -7,8 +7,9 @@ const LINKS: objc.Kind<Links> = objc.kind("VeinLinks")
 /// The text of a label that can be selected. Copying takes the words the views among it stand for.
 @derive(Copy) struct Reading { page: objc.Weak }
 const READING: objc.Kind<Reading> = objc.kind("VeinReading")
-/// A plain label until its node has a `Type`.
-@derive(Copy) struct Label { page: objc.Strong, words: objc.Strong, reading: objc.Strong, links: objc.Strong }
+/// A plain label until its node has a `Type`. `blank`: its letters are drawn later. Until then it has its words in `later` and says
+/// them to whoever asks, and UIKit has none to draw.
+@derive(Copy) struct Label { page: objc.Strong, words: objc.Strong, reading: objc.Strong, links: objc.Strong, later: objc.Strong, blank: bool }
 const LABEL: objc.Kind<Label> = objc.kind("VeinLabel")
 @derive(Copy) struct Canvas { ops: objc.Strong }
 const CANVAS: objc.Kind<Canvas> = objc.kind("VeinCanvas")
@@ -63,13 +64,32 @@ fn canvas(it: Option<objc.Id>, r: objc.Rect) -> Option<objc.Id> needs { host.ios
 
 // --- Labels
 
+/// A label for a node. One that is `blank` is so until `draw`, or until something is said of it that is more than plain words.
+pub fn label(blank: bool) -> Option<objc.Id> needs { host.ios.All, std.Unsafe } {
+    let v = LABEL.make()
+    if blank { LABEL.edit(v, { mut l => l.blank = true }) }
+    v
+}
+/// UIKit gets the words of a label that is blank.
+pub fn draw(me: Option<objc.Id>) needs { host.ios.All, std.Unsafe } {
+    let l = LABEL.state(me)
+    if !l.blank { return }
+    LABEL.edit(me, { mut l => l.blank = false; l.later = objc.strong(.None) })
+    if !(l.later.get() is .None) { ios.UIKit.set_attributed_text(me, l.later.get()) }
+}
+
 fn room(me: Option<objc.Id>) -> objc.Rect needs { host.ios.All, std.Unsafe } { host.shared.text.room_of(me) }
 /// Whether its words have views among them.
 fn mixed(me: Option<objc.Id>) -> bool needs { host.ios.All, std.Unsafe } { host.shared.text.has_views(LABEL.state(me).page.get()) }
 
 fn set_text(me: Option<objc.Id>, s: Option<objc.Id>) needs { host.ios.All, std.Unsafe } {
     let w = host.shared.text.words_of(me, false)
-    if w is .None || host.shared.text.kept_text(w) == 0 { ios.UIKit.super_set_attributed_text(me, LABEL.cls(), s); return }
+    let plain = w is .None || host.shared.text.kept_text(w) == 0
+    if LABEL.state(me).blank {
+        if plain { LABEL.edit(me, { mut l => l.later = objc.strong(s) }); return }
+        LABEL.edit(me, { mut l => l.blank = false; l.later = objc.strong(.None) })
+    }
+    if plain { ios.UIKit.super_set_attributed_text(me, LABEL.cls(), s); return }
     let (was, words) = (LABEL.state(me), objc.strong(s))
     let same = apple.Foundation.is_equal(apple.Foundation.string(s), apple.Foundation.string(was.words.get()))
     LABEL.edit(me, { mut l => l.words = words })
@@ -119,6 +139,7 @@ fn set_text(me: Option<objc.Id>, s: Option<objc.Id>) needs { host.ios.All, std.U
     ios.UIKit.set_needs_display(me)
 }
 fn set_color(me: Option<objc.Id>, c: Option<objc.Id>) needs { host.ios.All, std.Unsafe } {
+    draw(me)
     let words = LABEL.state(me).words.get()
     if words is .None { ios.UIKit.super_set_text_color(me, LABEL.cls(), c); return }
     let s = objc.own(apple.Foundation.mutable_copy(words))
@@ -149,8 +170,8 @@ fn load_label() needs { host.ios.All, std.Unsafe } {
     let c = LABEL.begin(c"VeinLabel", ios.UILabel())
     objc.adopt(c, c"VeinPadded")
     // What accessibility reads: the words the views stand for in their places.
-    objc.Add.o(c, c"text", { me, _ => let s = LABEL.state(me).words.get(); if mixed(me) { host.shared.text.copied(s, objc.Range { at: 0, len: apple.Foundation.length(s) }) } else { ios.UIKit.super_text(me, LABEL.cls()) } })
-    objc.Add.o(c, c"attributedText", { me, _ => let s = LABEL.state(me).words.get(); if s is .None { ios.UIKit.super_attributed_text(me, LABEL.cls()) } else { s } })
+    objc.Add.o(c, c"text", { me, _ => let (s, later) = (LABEL.state(me).words.get(), LABEL.state(me).later.get()); if !(later is .None) { apple.Foundation.string(later) } else if mixed(me) { host.shared.text.copied(s, objc.Range { at: 0, len: apple.Foundation.length(s) }) } else { ios.UIKit.super_text(me, LABEL.cls()) } })
+    objc.Add.o(c, c"attributedText", { me, _ => let l = LABEL.state(me); let s = if l.later.get() is .None { l.words.get() } else { l.later.get() }; if s is .None { ios.UIKit.super_attributed_text(me, LABEL.cls()) } else { s } })
     objc.Add.vo(c, c"setAttributedText:", { me, _, s => set_text(me, s) })
     objc.Add.vo(c, c"setTextColor:", { me, _, color => set_color(me, color) })
     objc.Add.v(c, c"veinPadded", { me, _ => ios.UIKit.set_needs_layout(me); ios.UIKit.set_needs_display(me) })

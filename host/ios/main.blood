@@ -125,6 +125,38 @@ fn place_in(me: Option<objc.Id>, made: Option<objc.Id>, slot: u32, parent: u32) 
     ios.UIKit.set_tag(made, slot.to_i64())
     ios.UIKit.add_subview(inside(me, parent), made)
 }
+
+/// A new box goes into the window when all in it is there: each view that UIKit adds in a window has it ask for the
+/// scene, the focus and the traits once more. `view_`: the box, for `parent`.
+@derive(Copy) struct Apart { view_: objc.Strong, parent: objc.Strong }
+const APART: objc.Fixed<Apart> = objc.fixed("ios.main.apart")
+/// The slot the operations are about while a box is apart, else 0. By itself, for it is asked at every operation.
+const LAST: objc.Fixed<u32> = objc.fixed("ios.main.last")
+
+/// Puts the box that is apart where it belongs.
+pub fn join() needs { host.ios.All, std.Unsafe } {
+    if LAST.get() == 0 { return }
+    let a = APART.get()
+    LAST.set(0)
+    APART.set(Apart { view_: objc.strong(.None), parent: objc.strong(.None) })
+    ios.UIKit.add_subview(a.parent.get(), a.view_.get())
+}
+/// Whether `v` is the box that is apart, or in it.
+fn is_apart(v: Option<objc.Id>) -> bool needs { host.ios.All, std.Unsafe } {
+    let (top, p) = (APART.get().view_.get(), v)
+    while !(p is .None) { if p == top { return true }; p = ios.UIKit.superview(p) }
+    false
+}
+/// An operation comes. What a new box and the views in it are told first may be said while they are apart; for all else
+/// they are in the window.
+@inline pub fn before(op: u32, slot: u32, facet: u32) needs { host.ios.All, std.Unsafe } {
+    let last = LAST.get()
+    if last == 0 || op == 1 { return }
+    if slot == last && (op == 4 || op == 5 || op == 6 || op == 9 && can_be_told(facet)) { return }
+    join()
+}
+/// A look, what is spoken, how a text is set and where touches count need no window.
+fn can_be_told(facet: u32) -> bool { match facet { 1 | 2 | 10 | 14 | 181 | 182 | 184 | 187 | 188 | 616 => true, _ => false } }
 fn control(v: Option<objc.Id>, me: Option<objc.Id>, action: std.ffi.CStr, on: u64) -> Option<objc.Id> needs { host.ios.All, std.Unsafe } {
     ios.UIKit.add_target_action_for_control_events(v, me, objc.sel(action), on)
     v
@@ -151,7 +183,7 @@ fn menu_item(me: Option<objc.Id>, slot: u32, parent: u32) -> Option<objc.Id> nee
 }
 fn make(me: Option<objc.Id>, slot: u32, kind: u32, parent: u32) -> Option<objc.Id> needs { host.ios.All, std.Unsafe } {
     match kind {
-        host.K_TEXT => objc.make(host.C.VeinClass(c"VeinLabel")),
+        host.K_TEXT => host.ios.text.label(host.shared.late.blank(slot)),
         host.K_CANVAS => objc.make(host.C.VeinClass(c"VeinCanvas")),
         host.K_ICON => { let v = objc.make(ios.UIImageView()); ios.UIKit.set_content_mode(v, ios.UIViewContentModeCenter); v }
         host.K_BUTTON => control(ios.UIKit.button_with_type(ios.UIButton(), ios.UIButtonTypeSystem), me, c"pressed:", ios.UIControlEventTouchUpInside),
@@ -175,8 +207,19 @@ fn make(me: Option<objc.Id>, slot: u32, kind: u32, parent: u32) -> Option<objc.I
 }
 pub fn create(me: Option<objc.Id>, slot: u32, kind: u32, parent: u32) needs { host.ios.All, std.Unsafe } {
     let made = make(me, slot, kind, parent)
-    let what = if kind == host.K_TEXT { host.shared.loop.LABEL } else if host.ios.box.is_plain(made) { host.shared.loop.BOX } else { add(me, made, slot, parent); return }
-    place_in(me, made, slot, parent)
+    let what = if kind == host.K_TEXT { host.shared.loop.LABEL } else if host.ios.box.is_plain(made) { host.shared.loop.BOX } else { join(); add(me, made, slot, parent); return }
+    let in_ = inside(me, parent)
+    if LAST.get() != 0 && !is_apart(in_) { join() }
+    if LAST.get() != 0 { LAST.set(slot) }
+    else if what == host.shared.loop.BOX && !(ios.UIKit.window(in_) is .None) && host.ios.box.is_free(in_) {
+        ios.UIKit.set_tag(made, slot.to_i64())
+        APART.set(Apart { view_: objc.strong(made), parent: objc.strong(in_) })
+        LAST.set(slot)
+        host.shared.loop.put_as(slot, made, what)
+        return
+    }
+    ios.UIKit.set_tag(made, slot.to_i64())
+    ios.UIKit.add_subview(in_, made)
     host.shared.loop.put_as(slot, made, what)
 }
 
